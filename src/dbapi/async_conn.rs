@@ -138,6 +138,18 @@ impl AsyncDbApiConn {
         })
     }
 
+    async fn query_drop(&self, query: String) -> DbApiResult<()> {
+        let arc = Arc::clone(&self.0);
+        tokio_spawn_as_abort_on_drop(async move {
+            let mut guard = arc.write().await;
+            let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
+            conn.query_drop(query).await?;
+            PyroResult::Ok(())
+        })?
+        .await??;
+        Ok(())
+    }
+
     async fn ping(&self) -> DbApiResult<()> {
         let arc = Arc::clone(&self.0);
         tokio_spawn_as_abort_on_drop(async move {

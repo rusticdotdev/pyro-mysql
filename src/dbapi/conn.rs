@@ -55,6 +55,16 @@ impl DbApiZeroConn {
         Ok(())
     }
 
+    pub fn query_drop(&mut self, query: &str) -> Result<(), Error> {
+        use crate::sync::handler::DropHandler;
+
+        let mut handler = DropHandler::default();
+        self.inner.query(query, &mut handler)?;
+        self.affected_rows = handler.affected_rows;
+        self.last_insert_id = handler.last_insert_id;
+        Ok(())
+    }
+
     pub fn exec_drop(&mut self, query: String, params: Params) -> Result<(), Error> {
         use crate::sync::handler::DropHandler;
 
@@ -214,6 +224,14 @@ impl DbApiConn {
         } else {
             dbapi_exec_drop(&self.conn, "SET autocommit=0", Params::default())
         }
+    }
+
+    pub fn query_drop(&self, query: &str) -> DbApiResult<()> {
+        with_conn(&self.conn, |conn| {
+            log::debug!("query {query}");
+            conn.query_drop(query)?;
+            Ok(())
+        })
     }
 
     fn ping(&self) -> DbApiResult<()> {

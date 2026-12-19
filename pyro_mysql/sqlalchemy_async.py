@@ -29,7 +29,7 @@ from sqlalchemy.connectors.asyncio import (
 from sqlalchemy.dialects.mysql.base import MySQLDialect, MySQLExecutionContext
 from sqlalchemy.dialects.mysql.mariadb import MariaDBDialect
 from sqlalchemy.engine.interfaces import BindTyping
-from sqlalchemy.sql import sqltypes
+from sqlalchemy.sql import expression, sqltypes
 from sqlalchemy.util import await_only
 
 from .sqlalchemy_sync import PyroMySQLCompiler, PyroMySQLNumeric
@@ -87,6 +87,9 @@ class AsyncAdapt_pyro_mysql_connection(
             await self._connection.ping()
         except Exception as error:
             self._handle_exception(error)
+
+    def query_drop(self, query: str) -> None:
+        await_(self._connection.query_drop(query))
 
     def close(self) -> None:
         """Close the connection."""
@@ -252,6 +255,42 @@ class MySQLDialect_async(MySQLDialect):
         """Check if connection is alive."""
         dbapi_connection.ping()
         return True
+
+    @override
+    def do_savepoint(self, connection: Any, name: str) -> None:
+        connection.execute(
+            expression.SavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_rollback_to_savepoint(self, connection: Any, name: str) -> None:
+        connection.execute(
+            expression.RollbackToSavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_release_savepoint(self, connection: Any, name: str) -> None:
+        connection.execute(
+            expression.ReleaseSavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_execute(
+        self,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any = None,
+    ) -> None:
+        if context is not None and context.execution_options.get(
+            "pyro_mysql_text_protocol"
+        ):
+            context.root_connection.connection.dbapi_connection.query_drop(statement)
+        else:
+            cursor.execute(statement, parameters)
 
     @override
     def _detect_charset(self, connection: Any) -> str:

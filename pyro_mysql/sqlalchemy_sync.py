@@ -29,7 +29,7 @@ from sqlalchemy.engine.interfaces import (
     ExecutionContext,
 )
 from sqlalchemy.engine.url import URL
-from sqlalchemy.sql import sqltypes
+from sqlalchemy.sql import expression, sqltypes
 
 
 class PyroMySQLNumeric(mysql_types.NUMERIC):
@@ -227,6 +227,42 @@ class MySQLDialect_sync(MySQLDialect):
         """Check if connection is alive."""
         dbapi_connection.ping()
         return True
+
+    @override
+    def do_savepoint(self, connection: Connection, name: str) -> None:
+        connection.execute(
+            expression.SavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_rollback_to_savepoint(self, connection: Connection, name: str) -> None:
+        connection.execute(
+            expression.RollbackToSavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_release_savepoint(self, connection: Connection, name: str) -> None:
+        connection.execute(
+            expression.ReleaseSavepointClause(name),
+            execution_options={"pyro_mysql_text_protocol": True},
+        )
+
+    @override
+    def do_execute(
+        self,
+        cursor: DBAPICursor,
+        statement: str,
+        parameters: Any,
+        context: ExecutionContext | None = None,
+    ) -> None:
+        if context is not None and context.execution_options.get(
+            "pyro_mysql_text_protocol"
+        ):
+            context.root_connection.connection.dbapi_connection.query_drop(statement)
+        else:
+            cursor.execute(statement, parameters)
 
     @override
     def _detect_charset(self, connection: Connection) -> str:
