@@ -218,14 +218,6 @@ impl DbApiConn {
 
     // ─── Helper ──────────────────────────────────────────────────────────
 
-    pub fn set_autocommit(&self, on: bool) -> DbApiResult<()> {
-        if on {
-            dbapi_exec_drop(&self.conn, "SET autocommit=1", Params::default())
-        } else {
-            dbapi_exec_drop(&self.conn, "SET autocommit=0", Params::default())
-        }
-    }
-
     pub fn query_drop(&self, query: &str) -> DbApiResult<()> {
         with_conn(&self.conn, |conn| {
             log::debug!("query {query}");

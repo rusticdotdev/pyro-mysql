@@ -123,21 +123,6 @@ impl AsyncDbApiConn {
 
     // ─── Helper ──────────────────────────────────────────────────────────
 
-    pub fn set_autocommit<'py>(&self, py: Python<'py>, on: bool) -> PyResult<Bound<'py, PyAny>> {
-        let arc = Arc::clone(&self.0);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            let mut guard = arc.write().await;
-            let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
-            let query = if on {
-                "SET autocommit=1"
-            } else {
-                "SET autocommit=0"
-            };
-            conn.query_drop(query.to_string()).await?;
-            Ok(())
-        })
-    }
-
     async fn query_drop(&self, query: String) -> DbApiResult<()> {
         let arc = Arc::clone(&self.0);
         tokio_spawn_as_abort_on_drop(async move {

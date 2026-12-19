@@ -32,7 +32,12 @@ pub fn connect(
 ) -> DbApiResult<DbApiConn> {
     let conn = new_dbapi_conn(url_or_opts)?;
     if let Some(on) = autocommit {
-        conn.set_autocommit(on)?;
+        let query = if on {
+            "SET autocommit=1"
+        } else {
+            "SET autocommit=0"
+        };
+        conn.query_drop(query)?;
     }
     Ok(conn)
 }
