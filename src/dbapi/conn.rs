@@ -221,6 +221,9 @@ impl DbApiConn {
     }
 
     pub fn is_closed(&self) -> bool {
-        self.conn.read().is_some()
+        self.conn
+            .read()
+            .as_ref()
+            .is_none_or(|conn| conn.inner.is_broken())
     }
 }

@@ -154,7 +154,7 @@ impl AsyncDbApiConn {
         let arc = Arc::clone(&self.0);
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let guard = arc.read().await;
-            Ok(guard.is_none()) // Fixed: is_none for closed, not is_some
+            Ok(guard.as_ref().is_none_or(|conn| conn.inner.is_broken()))
         })
     }
 }
