@@ -2,7 +2,7 @@ use pyo3::types::PyDict;
 use pyo3::{prelude::*, types::PyTuple};
 use zero_mysql::error::Result;
 use zero_mysql::protocol::command::{ColumnDefinition, ColumnDefinitionTail};
-use zero_mysql::protocol::response::{OkPayload, OkPayloadBytes};
+use zero_mysql::protocol::response::OkPayload;
 use zero_mysql::protocol::r#trait::{BinaryResultSetHandler, TextResultSetHandler};
 use zero_mysql::protocol::{BinaryRowPayload, TextRowPayload};
 
@@ -96,10 +96,9 @@ impl TupleHandler {
 }
 
 impl BinaryResultSetHandler for TupleHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -126,19 +125,17 @@ impl BinaryResultSetHandler for TupleHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
 
 impl TextResultSetHandler for TupleHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -159,10 +156,9 @@ impl TextResultSetHandler for TupleHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
@@ -174,10 +170,9 @@ pub struct DropHandler {
 }
 
 impl BinaryResultSetHandler for DropHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -189,19 +184,17 @@ impl BinaryResultSetHandler for DropHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
 
 impl TextResultSetHandler for DropHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -213,10 +206,9 @@ impl TextResultSetHandler for DropHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
@@ -305,10 +297,9 @@ impl DictHandler {
 }
 
 impl BinaryResultSetHandler for DictHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -339,19 +330,17 @@ impl BinaryResultSetHandler for DictHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
 
 impl TextResultSetHandler for DictHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         Ok(())
     }
 
@@ -376,10 +365,9 @@ impl TextResultSetHandler for DictHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }

@@ -30,7 +30,7 @@ thiserror = "2"
 tokio = "1"
 tokio-util = { version = "0.7", features = ["rt"] }
 zerocopy = { version = "0.8", features = ["derive"] }
-zero-mysql = { version = "0.8", features = [
+zero-mysql = { git = "https://github.com/rusticdotdev/zero-mysql", rev = "c2d7b4573aa6b2cf879a0b1160ce557399b467cc", features = [
   "sync",
   "sync-tls",
   "tokio",

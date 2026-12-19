@@ -6,7 +6,7 @@ use pyo3::types::{PyList, PyTuple};
 use zero_mysql::constant::ColumnFlags;
 use zero_mysql::error::Result;
 use zero_mysql::protocol::command::{ColumnDefinition, ColumnDefinitionTail};
-use zero_mysql::protocol::response::{OkPayload, OkPayloadBytes};
+use zero_mysql::protocol::response::OkPayload;
 use zero_mysql::protocol::r#trait::{BinaryResultSetHandler, TextResultSetHandler};
 use zero_mysql::protocol::{BinaryRowPayload, TextRowPayload};
 
@@ -146,11 +146,10 @@ impl AsyncDbApiHandler {
 }
 
 impl BinaryResultSetHandler for AsyncDbApiHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
         log::debug!("AsyncDbApiHandler::no_result_set called");
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+        self.affected_rows = ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         self.has_result_set = false;
         Ok(())
     }
@@ -203,20 +202,18 @@ impl BinaryResultSetHandler for AsyncDbApiHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows = ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows = eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
 
 impl TextResultSetHandler for AsyncDbApiHandler {
-    fn no_result_set(&mut self, ok: OkPayloadBytes) -> Result<()> {
+    fn no_result_set(&mut self, ok: &OkPayload<'_>) -> Result<()> {
         log::debug!("AsyncDbApiHandler::no_result_set (text) called");
-        let ok_payload = OkPayload::try_from(ok)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+        self.affected_rows += ok.affected_rows;
+        self.last_insert_id = ok.last_insert_id;
         self.has_result_set = false;
         Ok(())
     }
@@ -263,10 +260,9 @@ impl TextResultSetHandler for AsyncDbApiHandler {
         Ok(())
     }
 
-    fn resultset_end(&mut self, eof: OkPayloadBytes) -> Result<()> {
-        let ok_payload = OkPayload::try_from(eof)?;
-        self.affected_rows += ok_payload.affected_rows;
-        self.last_insert_id = ok_payload.last_insert_id;
+    fn resultset_end(&mut self, eof: &OkPayload<'_>) -> Result<()> {
+        self.affected_rows += eof.affected_rows;
+        self.last_insert_id = eof.last_insert_id;
         Ok(())
     }
 }
