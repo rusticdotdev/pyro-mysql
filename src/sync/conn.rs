@@ -1,11 +1,9 @@
-use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 
 use either::Either;
 use parking_lot::RwLock;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
-use zero_mysql::PreparedStatement;
 use zero_mysql::sync::Conn;
 
 use crate::error::{Error, PyroResult};
@@ -20,7 +18,6 @@ use crate::zero_params_adapter::{BulkParamsSetAdapter, ParamsAdapter};
 pub struct SyncConn {
     pub inner: RwLock<Option<Conn>>,
     pub in_transaction: AtomicBool,
-    pub stmt_cache: RwLock<HashMap<String, PreparedStatement>>,
     affected_rows: RwLock<u64>,
     last_insert_id: RwLock<u64>,
 }
@@ -42,7 +39,6 @@ impl SyncConn {
         Ok(Self {
             inner: RwLock::new(Some(conn)),
             in_transaction: AtomicBool::new(false),
-            stmt_cache: RwLock::new(HashMap::new()),
             affected_rows: RwLock::new(0),
             last_insert_id: RwLock::new(0),
         })
@@ -170,26 +166,16 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-        let mut cache = self.stmt_cache.write();
-        if !cache.contains_key(&query) {
-            let stmt = conn
-                .prepare(&query)
-                .map_err(|_e| Error::IncorrectApiUsageError("Failed to prepare query"))?;
-            cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = cache.get_mut(&query).unwrap();
-
         let params_adapter = ParamsAdapter::new(&params);
         if as_dict {
             let mut handler = DictHandler::new(py);
-            conn.exec(stmt, params_adapter, &mut handler)?;
+            conn.exec(query.as_str(), params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             Ok(handler.into_rows())
         } else {
             let mut handler = TupleHandler::new(py);
-            conn.exec(stmt, params_adapter, &mut handler)?;
+            conn.exec(query.as_str(), params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             Ok(handler.into_rows())
@@ -207,20 +193,10 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-        let mut cache = self.stmt_cache.write();
-        if !cache.contains_key(&query) {
-            let stmt = conn
-                .prepare(&query)
-                .map_err(|_e| Error::IncorrectApiUsageError("Failed to prepare query"))?;
-            cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = cache.get_mut(&query).unwrap();
-
         let params_adapter = ParamsAdapter::new(&params);
         if as_dict {
             let mut handler = DictHandler::new(py);
-            conn.exec(stmt, params_adapter, &mut handler)?;
+            conn.exec(query.as_str(), params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             let rows = handler.into_rows();
@@ -231,7 +207,7 @@ impl SyncConn {
             })
         } else {
             let mut handler = TupleHandler::new(py);
-            conn.exec(stmt, params_adapter, &mut handler)?;
+            conn.exec(query.as_str(), params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             let rows = handler.into_rows();
@@ -248,19 +224,9 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-        let mut cache = self.stmt_cache.write();
-        if !cache.contains_key(&query) {
-            let stmt = conn
-                .prepare(&query)
-                .map_err(|_e| Error::IncorrectApiUsageError("Failed to prepare query"))?;
-            cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = cache.get_mut(&query).unwrap();
-
         let mut handler = DropHandler::default();
         let params_adapter = ParamsAdapter::new(&params);
-        conn.exec(stmt, params_adapter, &mut handler)?;
+        conn.exec(query.as_str(), params_adapter, &mut handler)?;
 
         *self.affected_rows.write() = handler.affected_rows;
         *self.last_insert_id.write() = handler.last_insert_id;
@@ -272,20 +238,10 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-        let mut cache = self.stmt_cache.write();
-        if !cache.contains_key(&query) {
-            let stmt = conn
-                .prepare(&query)
-                .map_err(|_e| Error::IncorrectApiUsageError("Failed to prepare query"))?;
-            cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = cache.get_mut(&query).unwrap();
-
         for params in params_list {
             let mut handler = DropHandler::default();
             let params_adapter = ParamsAdapter::new(&params);
-            conn.exec(&mut *stmt, params_adapter, &mut handler)?;
+            conn.exec(query.as_str(), params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows;
             *self.last_insert_id.write() = handler.last_insert_id;
         }
@@ -303,16 +259,6 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-        let mut cache = self.stmt_cache.write();
-        if !cache.contains_key(&query) {
-            let stmt = conn
-                .prepare(&query)
-                .map_err(|_e| Error::IncorrectApiUsageError("Failed to prepare query"))?;
-            cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = cache.get_mut(&query).unwrap();
-
         let params_adapters: Vec<ParamsAdapter> =
             params_list.iter().map(ParamsAdapter::new).collect();
         let bulk_params = BulkParamsSetAdapter::new(params_adapters);
@@ -320,13 +266,13 @@ impl SyncConn {
 
         if as_dict {
             let mut handler = DictHandler::new(py);
-            conn.exec_bulk_insert_or_update(stmt, bulk_params, flags, &mut handler)?;
+            conn.exec_bulk_insert_or_update(query.as_str(), bulk_params, flags, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             Ok(handler.into_rows())
         } else {
             let mut handler = TupleHandler::new(py);
-            conn.exec_bulk_insert_or_update(stmt, bulk_params, flags, &mut handler)?;
+            conn.exec_bulk_insert_or_update(query.as_str(), bulk_params, flags, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows();
             *self.last_insert_id.write() = handler.last_insert_id();
             Ok(handler.into_rows())
@@ -341,7 +287,6 @@ impl SyncConn {
         let mut guard = self.inner.write();
         let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
         conn.reset()?;
-        self.stmt_cache.write().clear();
         Ok(())
     }
 

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -7,7 +6,6 @@ use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedStr;
 use pyo3::types::{PyDict, PyTuple};
 use tokio::sync::RwLock;
-use zero_mysql::PreparedStatement;
 use zero_mysql::tokio::Conn;
 
 use crate::r#async::handler::{DictHandler, DropHandler, TupleHandler};
@@ -23,7 +21,6 @@ use crate::zero_params_adapter::{BulkParamsSetAdapter, ParamsAdapter};
 pub struct AsyncConn {
     pub inner: Arc<RwLock<Option<Conn>>>,
     pub in_transaction: AtomicBool,
-    pub stmt_cache: Arc<RwLock<HashMap<String, PreparedStatement>>>,
     tuple_handler: Arc<RwLock<TupleHandler>>,
     dict_handler: Arc<RwLock<DictHandler>>,
     affected_rows: Arc<RwLock<u64>>,
@@ -58,7 +55,6 @@ impl AsyncConn {
             Ok(Self {
                 inner: Arc::new(RwLock::new(Some(conn))),
                 in_transaction: AtomicBool::new(false),
-                stmt_cache: Arc::new(RwLock::new(HashMap::new())),
                 tuple_handler: Arc::new(RwLock::new(TupleHandler::default())),
                 dict_handler: Arc::new(RwLock::new(DictHandler::default())),
                 affected_rows: Arc::new(RwLock::new(0)),
@@ -104,12 +100,10 @@ impl AsyncConn {
 
     fn reset<'py>(&self, py: Python<'py>) -> PyResult<Py<PyroFuture>> {
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         rust_future_into_py(py, async move {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
             conn.reset().await?;
-            stmt_cache.write().await.clear();
             Ok(())
         })
     }
@@ -251,7 +245,6 @@ impl AsyncConn {
         let query_string = query.to_string();
 
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         let tuple_handler = Arc::clone(&self.tuple_handler);
         let dict_handler = Arc::clone(&self.dict_handler);
         let affected_rows_arc = Arc::clone(&self.affected_rows);
@@ -261,19 +254,12 @@ impl AsyncConn {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-            let mut cache = stmt_cache.write().await;
-            if !cache.contains_key(&query_string) {
-                let stmt = conn.prepare(&query_string).await?;
-                cache.insert(query_string.clone(), stmt);
-            }
-            #[expect(clippy::unwrap_used)]
-            let stmt = cache.get_mut(&query_string).unwrap();
-
             let params_adapter = ParamsAdapter::new(&params_obj);
             if as_dict {
                 let mut handler = dict_handler.write().await;
                 handler.clear();
-                conn.exec(stmt, params_adapter, &mut *handler).await?;
+                conn.exec(query_string.as_str(), params_adapter, &mut *handler)
+                    .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {
@@ -283,7 +269,8 @@ impl AsyncConn {
             } else {
                 let mut handler = tuple_handler.write().await;
                 handler.clear();
-                conn.exec(stmt, params_adapter, &mut *handler).await?;
+                conn.exec(query_string.as_str(), params_adapter, &mut *handler)
+                    .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {
@@ -309,7 +296,6 @@ impl AsyncConn {
         let query_string = query.to_string();
 
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         let tuple_handler = Arc::clone(&self.tuple_handler);
         let dict_handler = Arc::clone(&self.dict_handler);
         let affected_rows_arc = Arc::clone(&self.affected_rows);
@@ -319,19 +305,12 @@ impl AsyncConn {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-            let mut cache = stmt_cache.write().await;
-            if !cache.contains_key(&query_string) {
-                let stmt = conn.prepare(&query_string).await?;
-                cache.insert(query_string.clone(), stmt);
-            }
-            #[expect(clippy::unwrap_used)]
-            let stmt = cache.get_mut(&query_string).unwrap();
-
             let params_adapter = ParamsAdapter::new(&params_obj);
             if as_dict {
                 let mut handler = dict_handler.write().await;
                 handler.clear();
-                conn.exec(stmt, params_adapter, &mut *handler).await?;
+                conn.exec(query_string.as_str(), params_adapter, &mut *handler)
+                    .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {
@@ -341,7 +320,8 @@ impl AsyncConn {
             } else {
                 let mut handler = tuple_handler.write().await;
                 handler.clear();
-                conn.exec(stmt, params_adapter, &mut *handler).await?;
+                conn.exec(query_string.as_str(), params_adapter, &mut *handler)
+                    .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {
@@ -366,7 +346,6 @@ impl AsyncConn {
         let query_string = query.to_string();
 
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         let affected_rows_arc = Arc::clone(&self.affected_rows);
         let last_insert_id_arc = Arc::clone(&self.last_insert_id);
 
@@ -374,17 +353,10 @@ impl AsyncConn {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-            let mut cache = stmt_cache.write().await;
-            if !cache.contains_key(&query_string) {
-                let stmt = conn.prepare(&query_string).await?;
-                cache.insert(query_string.clone(), stmt);
-            }
-            #[expect(clippy::unwrap_used)]
-            let stmt = cache.get_mut(&query_string).unwrap();
-
             let mut handler = DropHandler::default();
             let params_adapter = ParamsAdapter::new(&params_obj);
-            conn.exec(stmt, params_adapter, &mut handler).await?;
+            conn.exec(query_string.as_str(), params_adapter, &mut handler)
+                .await?;
 
             *affected_rows_arc.write().await = handler.affected_rows;
             *last_insert_id_arc.write().await = handler.last_insert_id;
@@ -406,7 +378,6 @@ impl AsyncConn {
         let query_string = query.to_string();
 
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         let affected_rows_arc = Arc::clone(&self.affected_rows);
         let last_insert_id_arc = Arc::clone(&self.last_insert_id);
 
@@ -414,18 +385,11 @@ impl AsyncConn {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-            let mut cache = stmt_cache.write().await;
-            if !cache.contains_key(&query_string) {
-                let stmt = conn.prepare(&query_string).await?;
-                cache.insert(query_string.clone(), stmt);
-            }
-            #[expect(clippy::unwrap_used)]
-            let stmt = cache.get_mut(&query_string).unwrap();
-
             for params_obj in params_vec {
                 let mut handler = DropHandler::default();
                 let params_adapter = ParamsAdapter::new(&params_obj);
-                conn.exec(&mut *stmt, params_adapter, &mut handler).await?;
+                conn.exec(query_string.as_str(), params_adapter, &mut handler)
+                    .await?;
                 *affected_rows_arc.write().await = handler.affected_rows;
                 *last_insert_id_arc.write().await = handler.last_insert_id;
             }
@@ -448,7 +412,6 @@ impl AsyncConn {
         let query_string = query.to_string();
 
         let inner = Arc::clone(&self.inner);
-        let stmt_cache = Arc::clone(&self.stmt_cache);
         let tuple_handler = Arc::clone(&self.tuple_handler);
         let dict_handler = Arc::clone(&self.dict_handler);
         let affected_rows_arc = Arc::clone(&self.affected_rows);
@@ -458,14 +421,6 @@ impl AsyncConn {
             let mut guard = inner.write().await;
             let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
 
-            let mut cache = stmt_cache.write().await;
-            if !cache.contains_key(&query_string) {
-                let stmt = conn.prepare(&query_string).await?;
-                cache.insert(query_string.clone(), stmt);
-            }
-            #[expect(clippy::unwrap_used)]
-            let stmt = cache.get_mut(&query_string).unwrap();
-
             let params_adapters: Vec<ParamsAdapter> =
                 params_vec.iter().map(ParamsAdapter::new).collect();
             let bulk_params = BulkParamsSetAdapter::new(params_adapters);
@@ -474,8 +429,13 @@ impl AsyncConn {
             if as_dict {
                 let mut handler = dict_handler.write().await;
                 handler.clear();
-                conn.exec_bulk_insert_or_update(stmt, bulk_params, flags, &mut *handler)
-                    .await?;
+                conn.exec_bulk_insert_or_update(
+                    query_string.as_str(),
+                    bulk_params,
+                    flags,
+                    &mut *handler,
+                )
+                .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {
@@ -485,8 +445,13 @@ impl AsyncConn {
             } else {
                 let mut handler = tuple_handler.write().await;
                 handler.clear();
-                conn.exec_bulk_insert_or_update(stmt, bulk_params, flags, &mut *handler)
-                    .await?;
+                conn.exec_bulk_insert_or_update(
+                    query_string.as_str(),
+                    bulk_params,
+                    flags,
+                    &mut *handler,
+                )
+                .await?;
                 *affected_rows_arc.write().await = handler.affected_rows();
                 *last_insert_id_arc.write().await = handler.last_insert_id();
                 Python::attach(|py2| {

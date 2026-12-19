@@ -239,15 +239,8 @@ async fn execute_with_handler(
         conn.inner.query(query, &mut handler).await?;
     } else {
         // Use binary protocol with prepared statement
-        if !conn.stmt_cache.contains_key(query) {
-            let stmt = conn.inner.prepare(query).await?;
-            conn.stmt_cache.insert(query.to_string(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = conn.stmt_cache.get_mut(query).unwrap();
-
         let params_adapter = ParamsAdapter::new(&params);
-        conn.inner.exec(stmt, params_adapter, &mut handler).await?;
+        conn.inner.exec(query, params_adapter, &mut handler).await?;
     }
 
     Ok(handler)

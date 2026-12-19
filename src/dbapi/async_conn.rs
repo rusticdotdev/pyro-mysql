@@ -1,11 +1,9 @@
 // PEP 249 – Python Database API Specification v2.0 (Async version)
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use pyo3::prelude::*;
 use tokio::sync::RwLock;
-use zero_mysql::PreparedStatement;
 use zero_mysql::tokio::Conn;
 
 use crate::{
@@ -23,7 +21,6 @@ use crate::{
 /// Internal async connection wrapper for dbapi
 pub struct DbApiAsyncZeroConn {
     pub inner: Conn,
-    pub stmt_cache: HashMap<String, PreparedStatement>,
     affected_rows: u64,
     last_insert_id: u64,
 }
@@ -33,7 +30,6 @@ impl DbApiAsyncZeroConn {
         let inner = Conn::new(opts).await?;
         Ok(Self {
             inner,
-            stmt_cache: HashMap::new(),
             affected_rows: 0,
             last_insert_id: 0,
         })
@@ -61,16 +57,11 @@ impl DbApiAsyncZeroConn {
     }
 
     pub async fn exec_drop(&mut self, query: String, params: Params) -> Result<(), Error> {
-        if !self.stmt_cache.contains_key(&query) {
-            let stmt = self.inner.prepare(&query).await?;
-            self.stmt_cache.insert(query.clone(), stmt);
-        }
-        #[expect(clippy::unwrap_used)]
-        let stmt = self.stmt_cache.get_mut(&query).unwrap();
-
         let mut handler = DropHandler::default();
         let params_adapter = ParamsAdapter::new(&params);
-        self.inner.exec(stmt, params_adapter, &mut handler).await?;
+        self.inner
+            .exec(query.as_str(), params_adapter, &mut handler)
+            .await?;
         self.affected_rows = handler.affected_rows;
         self.last_insert_id = handler.last_insert_id;
         Ok(())
