@@ -1,5 +1,36 @@
 # Changelog
 
+## [v0.3.0](https://github.com/rusticdotdev/pyro-mysql/compare/v0.2.17...v0.3.0) - 2026-12-19
+
+### <!-- 0 -->New features
+- support the AUTOCOMMIT isolation level in the SQLAlchemy dialects
+- support Python 3.15
+- [**breaking**] make sqlalchemy an optional extra
+
+### <!-- 1 -->Bug fixes
+- detect autocommit from the server status in the SQLAlchemy dialects
+- report closed and broken connections from dbapi is_closed
+- render each VALUES element separately in the UNION ALL rewrite
+- [**breaking**] use zero-mysql's statement cache instead of a per-connection one
+- send XA commands over the text protocol
+- inherit AsyncAdapt_dbapi_module in the async DBAPI adapter
+- send SQLAlchemy savepoint commands over the text protocol
+- map zero-mysql protocol bugs to dbapi InterfaceError
+- clippy
+
+### <!-- 3 -->Documentation
+- fix links in README.md
+- use Opts(url) constructor in Opts example
+- remove license section from README
+
+### <!-- 9 -->Other
+- refactor: derive the async SQLAlchemy dialect from the sync dialect
+- [**breaking**] refactor!: remove set_autocommit from the dbapi connections
+- test: apply PyroMySQLRequirements to the SQLAlchemy suite
+- refactor: drop deprecated pyclass skip_from_py_object option
+- refactor: build on stable Rust instead of nightly
+- tidy: clarification comment why f64 for timestmap is okay
+
 ## [0.2.17](https://github.com/elbaro/pyro-mysql/compare/v0.2.16...v0.2.17) (2026-03-03)
 
 
