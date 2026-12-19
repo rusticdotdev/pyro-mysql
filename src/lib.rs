@@ -28,7 +28,7 @@ use crate::{
     r#async::{conn::AsyncConn, transaction::AsyncTransaction},
     capability_flags::CapabilityFlags,
     isolation_level::IsolationLevel,
-    opts::{BufferPool, Opts},
+    opts::{BufferPool, Opts, TlsMode},
     sync::conn::SyncConn,
     util::PyroFuture,
 };
@@ -68,6 +68,9 @@ mod pyro_mysql {
 
     #[pymodule_export]
     use super::BufferPool;
+
+    #[pymodule_export]
+    use super::TlsMode;
 
     #[pymodule_export]
     use super::PyroFuture;

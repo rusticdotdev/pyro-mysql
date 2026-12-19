@@ -4,6 +4,26 @@ use pyo3::prelude::*;
 
 use crate::error::PyroResult;
 
+#[pyclass(frozen, from_py_object, module = "pyro_mysql")]
+#[derive(Clone, Copy)]
+pub enum TlsMode {
+    Insecure,
+    Pki,
+    MariaDbChannelBinding,
+    MariaDbHardened,
+}
+
+impl From<TlsMode> for zero_mysql::TlsMode {
+    fn from(mode: TlsMode) -> Self {
+        match mode {
+            TlsMode::Insecure => zero_mysql::TlsMode::Insecure,
+            TlsMode::Pki => zero_mysql::TlsMode::Pki,
+            TlsMode::MariaDbChannelBinding => zero_mysql::TlsMode::MariaDbChannelBinding,
+            TlsMode::MariaDbHardened => zero_mysql::TlsMode::MariaDbHardened,
+        }
+    }
+}
+
 /// A pool of reusable buffers for MySQL connections.
 ///
 /// Buffer pools reduce memory allocation overhead by reusing buffers across queries.
@@ -162,24 +182,12 @@ impl Opts {
         self_
     }
 
-    /// Enable or disable TLS for the connection.
+    /// Set the TLS mode for the connection.
     ///
     /// # Arguments
-    /// * `enable` - Whether to enable TLS (default: false)
-    fn tls(mut self_: PyRefMut<Self>, enable: bool) -> PyRefMut<Self> {
-        self_.inner.tls = enable;
-        self_
-    }
-
-    /// Enable or disable automatic upgrade from TCP to Unix socket.
-    ///
-    /// When enabled and connected via TCP, the driver will query `SELECT @@socket`
-    /// and reconnect using the Unix socket for better performance.
-    ///
-    /// # Arguments
-    /// * `enable` - Whether to enable upgrade to Unix socket (default: true)
-    fn upgrade_to_unix_socket(mut self_: PyRefMut<Self>, enable: bool) -> PyRefMut<Self> {
-        self_.inner.upgrade_to_unix_socket = enable;
+    /// * `mode` - The TLS mode (default: `TlsMode.Insecure`)
+    fn tls_mode(mut self_: PyRefMut<Self>, mode: TlsMode) -> PyRefMut<Self> {
+        self_.inner.tls_mode = mode.into();
         self_
     }
 

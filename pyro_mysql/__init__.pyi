@@ -107,12 +107,8 @@ class Opts:
         """Enable or disable compression for the connection."""
         ...
 
-    def tls(self, enable: bool) -> "Opts":
-        """Enable or disable TLS for the connection."""
-        ...
-
-    def upgrade_to_unix_socket(self, enable: bool) -> "Opts":
-        """Enable or disable automatic upgrade from TCP to Unix socket."""
+    def tls_mode(self, mode: "TlsMode") -> "Opts":
+        """Set the TLS mode for the connection."""
         ...
 
     def init_command(self, command: str | None) -> "Opts":
@@ -204,6 +200,14 @@ class IsolationLevel:
     def name(self) -> str:
         """Return the isolation level as a string."""
         ...
+
+class TlsMode:
+    """TLS connection mode enum."""
+
+    Insecure: "TlsMode"
+    Pki: "TlsMode"
+    MariaDbChannelBinding: "TlsMode"
+    MariaDbHardened: "TlsMode"
 
 class CapabilityFlags:
     """MySQL capability flags for client connections."""

@@ -5,10 +5,10 @@ A connection can be made with an URL string or `Opts`.
 The URL format is:
 
 ```
-mysql://[user[:password]@]host[:port][/database][?tls=true&compress=true]
+mysql://[user[:password]@]host[:port][/database][?tls_mode=pki&compress=true]
 ```
 
-The URL `mysql://{USER}:{PASSWORD}@{HOST}:{PORT}/{DATABASE}?tls=true&compress=true` is equivalent to:
+The URL `mysql://{USER}:{PASSWORD}@{HOST}:{PORT}/{DATABASE}?tls_mode=pki&compress=true` is equivalent to:
 
 ```py
 Opts()
@@ -58,21 +58,4 @@ from pyro_mysql.sync import Conn
 
 # hostname 'localhost' is ignored when socket is set
 conn = Conn(Opts().socket("/var/run/mysqld/mysqld.sock").db("test"))
-```
-
-## Advanced: Upgrade to Unix Socket
-
-By default, `upgrade_to_unix_socket` is `True`.
-
-If the connection is made via TCP to localhost, the driver queries `SELECT @@socket` to get the Unix socket path, then reconnects using the socket for better performance.
-
-```py
-conn = Conn("mysql://test:1234@localhost")
-# If localhost, conn may be a Unix socket connection
-```
-
-For production, disable this flag and use TCP or manually specify the socket address:
-
-```py
-conn = Conn(Opts("mysql://test:1234@localhost").upgrade_to_unix_socket(False))
 ```

@@ -104,7 +104,7 @@ impl<'py> TextResultSetHandler for TupleHandler<'py> {
             } else {
                 let (value_bytes, rest) = read_string_lenenc(data)?;
                 let py_value = decode_text_value_to_python(self.py, col.tail, value_bytes)
-                    .map_err(|e| zero_mysql::error::Error::LibraryBug(e.into()))?;
+                    .map_err(|e| zero_mysql::error::Error::ProtocolBug(e.into()))?;
                 tuple.set(i, py_value);
                 data = rest;
             }
@@ -276,7 +276,7 @@ impl<'py> TextResultSetHandler for DictHandler<'py> {
             } else {
                 let (value_bytes, rest) = read_string_lenenc(data)?;
                 let val = decode_text_value_to_python(self.py, col.tail, value_bytes)
-                    .map_err(|e| zero_mysql::error::Error::LibraryBug(e.into()))?;
+                    .map_err(|e| zero_mysql::error::Error::ProtocolBug(e.into()))?;
                 data = rest;
                 val
             };

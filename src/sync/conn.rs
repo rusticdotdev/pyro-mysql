@@ -285,7 +285,7 @@ impl SyncConn {
         for params in params_list {
             let mut handler = DropHandler::default();
             let params_adapter = ParamsAdapter::new(&params);
-            conn.exec(stmt, params_adapter, &mut handler)?;
+            conn.exec(&mut *stmt, params_adapter, &mut handler)?;
             *self.affected_rows.write() = handler.affected_rows;
             *self.last_insert_id.write() = handler.last_insert_id;
         }

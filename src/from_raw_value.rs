@@ -24,7 +24,7 @@ fn py() -> Python<'static> {
 
 /// Convert PyErr to zero_mysql::error::Error
 fn py_err(e: PyErr) -> Error {
-    Error::BadUsageError(e.to_string())
+    Error::InvalidUsage(e.to_string())
 }
 
 impl FromRawValue<'_> for PyValue {
@@ -78,7 +78,7 @@ impl FromRawValue<'_> for PyValue {
         // Convert f32 to f64 via ryu to maintain precision
         let mut buffer = ryu::Buffer::new();
         let f64_val: f64 = buffer.format(v).parse().map_err(|e| {
-            zero_mysql::error::Error::LibraryBug(zero_mysql::error::eyre!(
+            zero_mysql::error::Error::ProtocolBug(zero_mysql::error::eyre!(
                 "ryu produced invalid float string: {e}"
             ))
         })?;

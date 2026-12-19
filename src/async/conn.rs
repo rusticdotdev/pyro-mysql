@@ -102,12 +102,16 @@ impl AsyncConn {
         Ok(())
     }
 
-    async fn reset(&self) -> PyroResult<()> {
-        let mut inner = self.inner.write().await;
-        let conn = inner.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
-        conn.reset().await?;
-        self.stmt_cache.write().await.clear();
-        Ok(())
+    fn reset<'py>(&self, py: Python<'py>) -> PyResult<Py<PyroFuture>> {
+        let inner = Arc::clone(&self.inner);
+        let stmt_cache = Arc::clone(&self.stmt_cache);
+        rust_future_into_py(py, async move {
+            let mut guard = inner.write().await;
+            let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
+            conn.reset().await?;
+            stmt_cache.write().await.clear();
+            Ok(())
+        })
     }
 
     fn server_version<'py>(&self, py: Python<'py>) -> PyResult<Py<PyroFuture>> {
@@ -421,7 +425,7 @@ impl AsyncConn {
             for params_obj in params_vec {
                 let mut handler = DropHandler::default();
                 let params_adapter = ParamsAdapter::new(&params_obj);
-                conn.exec(stmt, params_adapter, &mut handler).await?;
+                conn.exec(&mut *stmt, params_adapter, &mut handler).await?;
                 *affected_rows_arc.write().await = handler.affected_rows;
                 *last_insert_id_arc.write().await = handler.last_insert_id;
             }

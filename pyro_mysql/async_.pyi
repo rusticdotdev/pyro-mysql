@@ -245,7 +245,7 @@ class Conn:
         """
         ...
 
-    async def reset(self) -> None:
+    def reset(self) -> PyroFuture[None]:
         """
         Reset the connection state.
 

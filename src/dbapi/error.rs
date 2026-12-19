@@ -58,12 +58,12 @@ impl From<crate::error::Error> for DbApiError {
             crate::error::Error::PythonObjectCreationError(e) => Error::new_err(e.to_string()),
             crate::error::Error::IoError(s) => Error::new_err(format!("IO Error: {}", s)),
             crate::error::Error::ZeroMysqlError(e) => match &e {
-                zero_mysql::error::Error::ServerError(err_payload) => map_server_error_to_dbapi(
+                zero_mysql::error::Error::Server(err_payload) => map_server_error_to_dbapi(
                     &err_payload.sql_state,
                     err_payload.error_code,
                     e.to_string(),
                 ),
-                zero_mysql::error::Error::LibraryBug(_) => IntegrityError::new_err(e.to_string()),
+                zero_mysql::error::Error::ProtocolBug(_) => IntegrityError::new_err(e.to_string()),
                 _ => Error::new_err(e.to_string()),
             },
         })

@@ -123,17 +123,19 @@ impl AsyncDbApiConn {
 
     // ─── Helper ──────────────────────────────────────────────────────────
 
-    pub async fn set_autocommit(&self, on: bool) -> PyroResult<()> {
+    pub fn set_autocommit<'py>(&self, py: Python<'py>, on: bool) -> PyResult<Bound<'py, PyAny>> {
         let arc = Arc::clone(&self.0);
-        let mut guard = arc.write().await;
-        let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
-        let query = if on {
-            "SET autocommit=1"
-        } else {
-            "SET autocommit=0"
-        };
-        conn.query_drop(query.to_string()).await?;
-        Ok(())
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let mut guard = arc.write().await;
+            let conn = guard.as_mut().ok_or_else(|| Error::ConnectionClosedError)?;
+            let query = if on {
+                "SET autocommit=1"
+            } else {
+                "SET autocommit=0"
+            };
+            conn.query_drop(query.to_string()).await?;
+            Ok(())
+        })
     }
 
     async fn ping(&self) -> DbApiResult<()> {

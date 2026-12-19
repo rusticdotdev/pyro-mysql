@@ -102,6 +102,10 @@ impl<'a> BulkParamsSetAdapter<'a> {
 }
 
 impl<'a> BulkParamsSet for BulkParamsSetAdapter<'a> {
+    fn num_params(&self) -> Option<usize> {
+        self.params_list.first().map(Params::len)
+    }
+
     fn encode_types(&self, out: &mut Vec<u8>) {
         if self.params_list.is_empty() {
             return;
