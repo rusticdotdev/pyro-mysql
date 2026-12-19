@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use pyo3::prelude::*;
 use tokio::sync::RwLock;
+use zero_mysql::constant::ServerStatusFlags;
 use zero_mysql::tokio::Conn;
 
 use crate::{
@@ -147,6 +148,18 @@ impl AsyncDbApiConn {
 
             let id = conn.last_insert_id();
             Ok(Some(id))
+        })
+    }
+
+    fn get_autocommit<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let arc = Arc::clone(&self.0);
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let guard = arc.read().await;
+            let conn = guard.as_ref().ok_or_else(|| Error::ConnectionClosedError)?;
+            Ok(conn
+                .inner
+                .status_flags()
+                .contains(ServerStatusFlags::SERVER_STATUS_AUTOCOMMIT))
         })
     }
 

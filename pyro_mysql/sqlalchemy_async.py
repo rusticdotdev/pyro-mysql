@@ -86,6 +86,9 @@ class AsyncAdapt_pyro_mysql_connection(
     def query_drop(self, query: str) -> None:
         await_(self._connection.query_drop(query))
 
+    def get_autocommit(self) -> bool:
+        return await_(self._connection.get_autocommit())  # type: ignore[no-any-return]
+
     def close(self) -> None:
         """Close the connection."""
         await_(self._connection.close())

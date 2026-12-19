@@ -3,6 +3,7 @@
 use either::Either;
 use parking_lot::RwLock;
 use pyo3::{prelude::*, types::PyList};
+use zero_mysql::constant::ServerStatusFlags;
 use zero_mysql::sync::Conn;
 
 use crate::{
@@ -218,6 +219,15 @@ impl DbApiConn {
         let conn = guard.as_ref().ok_or_else(|| Error::ConnectionClosedError)?;
         let id = conn.last_insert_id();
         Ok(if id == 0 { None } else { Some(id) })
+    }
+
+    pub fn get_autocommit(&self) -> DbApiResult<bool> {
+        let guard = self.conn.read();
+        let conn = guard.as_ref().ok_or_else(|| Error::ConnectionClosedError)?;
+        Ok(conn
+            .inner
+            .status_flags()
+            .contains(ServerStatusFlags::SERVER_STATUS_AUTOCOMMIT))
     }
 
     pub fn is_closed(&self) -> bool {

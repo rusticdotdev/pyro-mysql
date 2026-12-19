@@ -240,6 +240,10 @@ class MySQLDialect_sync(MySQLDialect):
         return (*super().get_isolation_level_values(dbapi_conn), "AUTOCOMMIT")
 
     @override
+    def detect_autocommit_setting(self, dbapi_conn: DBAPIConnection) -> bool:
+        return dbapi_conn.get_autocommit()  # type: ignore[no-any-return]
+
+    @override
     def set_isolation_level(
         self, dbapi_connection: DBAPIConnection, level: IsolationLevel
     ) -> None:
