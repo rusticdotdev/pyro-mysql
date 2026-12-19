@@ -23,7 +23,7 @@ from sqlalchemy import util
 from sqlalchemy.connectors.asyncio import (
     AsyncAdapt_dbapi_connection,
     AsyncAdapt_dbapi_cursor,
-    # AsyncAdapt_dbapi_module,
+    AsyncAdapt_dbapi_module,
     AsyncAdapt_terminate,
 )
 from sqlalchemy.dialects.mysql.base import MySQLDialect, MySQLExecutionContext
@@ -107,7 +107,7 @@ class AsyncAdapt_pyro_mysql_connection(
         pass
 
 
-class AsyncAdapt_pyro_mysql_dbapi:
+class AsyncAdapt_pyro_mysql_dbapi(AsyncAdapt_dbapi_module):
     """Async adapter for pyro-mysql DBAPI module."""
 
     def __init__(self, pyro_mysql: ModuleType):
