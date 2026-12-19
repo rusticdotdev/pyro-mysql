@@ -27,6 +27,7 @@ from sqlalchemy.engine.interfaces import (
     DBAPIConnection,
     DBAPICursor,
     ExecutionContext,
+    IsolationLevel,
 )
 from sqlalchemy.engine.url import URL
 from sqlalchemy.sql import expression, sqltypes
@@ -227,6 +228,22 @@ class MySQLDialect_sync(MySQLDialect):
         """Check if connection is alive."""
         dbapi_connection.ping()
         return True
+
+    @override
+    def get_isolation_level_values(
+        self, dbapi_conn: DBAPIConnection
+    ) -> tuple[IsolationLevel, ...]:
+        return (*super().get_isolation_level_values(dbapi_conn), "AUTOCOMMIT")
+
+    @override
+    def set_isolation_level(
+        self, dbapi_connection: DBAPIConnection, level: IsolationLevel
+    ) -> None:
+        if level == "AUTOCOMMIT":
+            dbapi_connection.query_drop("SET autocommit=1")
+        else:
+            dbapi_connection.query_drop("SET autocommit=0")
+            super().set_isolation_level(dbapi_connection, level)
 
     @override
     def do_savepoint(self, connection: Connection, name: str) -> None:
