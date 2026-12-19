@@ -158,6 +158,15 @@ class PyroMySQLCompiler(MySQLCompiler):
         return "(" + " UNION ALL ".join(select_parts) + ")"
 
 
+def _execute_xa(connection: Any, command: str, xid: Any) -> None:
+    connection.execute(
+        sql.text(f"XA {command} :xid").bindparams(
+            sql.bindparam("xid", xid, literal_execute=True)
+        ),
+        execution_options={"pyro_mysql_text_protocol": True},
+    )
+
+
 class MySQLDialect_sync(MySQLDialect):
     """Synchronous SQLAlchemy dialect for pyro-mysql."""
 
@@ -281,6 +290,40 @@ class MySQLDialect_sync(MySQLDialect):
         else:
             cursor.execute(statement, parameters)
 
+    # MariaDB does not support parameter in 'XA BEGIN ?'
+    @override
+    def do_commit_twophase(
+        self,
+        connection: Connection,
+        xid: Any,
+        is_prepared: bool = True,
+        recover: bool = False,
+    ) -> None:
+        if not is_prepared:
+            self.do_prepare_twophase(connection, xid)
+        _execute_xa(connection, "COMMIT", xid)
+
+    @override
+    def do_rollback_twophase(
+        self,
+        connection: Connection,
+        xid: Any,
+        is_prepared: bool = True,
+        recover: bool = False,
+    ) -> None:
+        if not is_prepared:
+            _execute_xa(connection, "END", xid)
+        _execute_xa(connection, "ROLLBACK", xid)
+
+    @override
+    def do_begin_twophase(self, connection: Connection, xid: Any) -> None:
+        _execute_xa(connection, "BEGIN", xid)
+
+    @override
+    def do_prepare_twophase(self, connection: Connection, xid: Any) -> None:
+        _execute_xa(connection, "END", xid)
+        _execute_xa(connection, "PREPARE", xid)
+
     @override
     def _detect_charset(self, connection: Connection) -> str:
         return "utf8mb4"
@@ -332,64 +375,6 @@ class MariaDBDialect_sync(MariaDBDialect, MySQLDialect_sync):
             sqltypes.Numeric: PyroMySQLNumeric,
         },
     )
-
-    # MariaDB does not support parameter in 'XA BEGIN ?'
-    @override
-    def do_commit_twophase(
-        self,
-        connection: Connection,
-        xid: Any,
-        is_prepared: bool = True,
-        recover: bool = False,
-    ) -> None:
-        if not is_prepared:
-            self.do_prepare_twophase(connection, xid)
-        connection.execute(
-            sql.text("XA COMMIT :xid").bindparams(
-                sql.bindparam("xid", xid, literal_execute=True)
-            )
-        )
-
-    @override
-    def do_rollback_twophase(
-        self,
-        connection: Connection,
-        xid: Any,
-        is_prepared: bool = True,
-        recover: bool = False,
-    ) -> None:
-        if not is_prepared:
-            connection.execute(
-                sql.text("XA END :xid").bindparams(
-                    sql.bindparam("xid", xid, literal_execute=True)
-                )
-            )
-        connection.execute(
-            sql.text("XA ROLLBACK :xid").bindparams(
-                sql.bindparam("xid", xid, literal_execute=True)
-            )
-        )
-
-    @override
-    def do_begin_twophase(self, connection: Connection, xid: Any) -> None:
-        connection.execute(
-            sql.text("XA BEGIN :xid").bindparams(
-                sql.bindparam("xid", xid, literal_execute=True)
-            )
-        )
-
-    @override
-    def do_prepare_twophase(self, connection: Connection, xid: Any) -> None:
-        connection.execute(
-            sql.text("XA END :xid").bindparams(
-                sql.bindparam("xid", xid, literal_execute=True)
-            )
-        )
-        connection.execute(
-            sql.text("XA PREPARE :xid").bindparams(
-                sql.bindparam("xid", xid, literal_execute=True)
-            )
-        )
 
     @override
     def is_disconnect(
