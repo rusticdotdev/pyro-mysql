@@ -19,31 +19,25 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from typing_extensions import override
 
-from sqlalchemy import util
 from sqlalchemy.connectors.asyncio import (
     AsyncAdapt_dbapi_connection,
     AsyncAdapt_dbapi_cursor,
     AsyncAdapt_dbapi_module,
     AsyncAdapt_terminate,
 )
-from sqlalchemy.dialects.mysql.base import MySQLDialect, MySQLExecutionContext
 from sqlalchemy.dialects.mysql.mariadb import MariaDBDialect
-from sqlalchemy.engine.interfaces import BindTyping
-from sqlalchemy.sql import expression, sqltypes
 from sqlalchemy.util import await_only
 
-from .sqlalchemy_sync import PyroMySQLCompiler, PyroMySQLNumeric, _execute_xa
+from .sqlalchemy_sync import MySQLDialect_sync
 
 await_ = await_only
 
 if TYPE_CHECKING:
     from sqlalchemy.connectors.asyncio import AsyncIODBAPICursor
     from sqlalchemy.engine.interfaces import (
-        ConnectArgsType,
         DBAPIConnection,
         DBAPICursor,
         DBAPIModule,
-        IsolationLevel,
         PoolProxiedConnection,
     )
     from sqlalchemy.engine.url import URL
@@ -113,15 +107,13 @@ class AsyncAdapt_pyro_mysql_dbapi(AsyncAdapt_dbapi_module):
     def __init__(self, pyro_mysql: ModuleType):
         # Initialize parent with driver and dbapi_module
         # pyro_mysql is the driver, and pyro_mysql.dbapi provides the exception hierarchy
-        # super().__init__(driver=pyro_mysql, dbapi_module=pyro_mysql.dbapi)
-        self.driver = pyro_mysql
-        self.dbapi_module = pyro_mysql.dbapi
+        super().__init__(pyro_mysql, dbapi_module=pyro_mysql.dbapi)
         self.pyro_mysql = pyro_mysql
         self.paramstyle = "qmark"
         self._init_dbapi_attributes()
 
     def _init_dbapi_attributes(self) -> None:
-        """Initialize DBAPI exception attributes."""
+        """Initialize DBAPI attributes."""
         for name in (
             "Warning",
             "Error",
@@ -129,19 +121,17 @@ class AsyncAdapt_pyro_mysql_dbapi(AsyncAdapt_dbapi_module):
             "DataError",
             "DatabaseError",
             "OperationalError",
-            "InterfaceError",
             "IntegrityError",
             "ProgrammingError",
             "InternalError",
             "NotSupportedError",
+            "STRING",
+            "NUMBER",
+            "BINARY",
+            "DATETIME",
         ):
             setattr(self, name, getattr(self.pyro_mysql.dbapi, name))
 
-    STRING = util.symbol("STRING")
-    NUMBER = util.symbol("NUMBER")
-    BINARY = util.symbol("BINARY")
-    DATETIME = util.symbol("DATETIME")
-    TIMESTAMP = util.symbol("TIMESTAMP")
     Binary = staticmethod(bytes)
 
     def connect(self, *arg: Any, **kw: Any) -> AsyncAdapt_pyro_mysql_connection:
@@ -176,34 +166,14 @@ class AsyncAdapt_pyro_mysql_dbapi(AsyncAdapt_dbapi_module):
         return AsyncAdapt_pyro_mysql_connection(self, await_(_create_connection()))
 
 
-class MySQLDialect_async(MySQLDialect):
+class MySQLDialect_async(MySQLDialect_sync):
     """Asynchronous SQLAlchemy dialect for pyro-mysql with MySQL."""
 
     driver: str = "pyro_mysql_async"
-    supports_unicode_statements: bool = True
-    supports_sane_rowcount: bool = True
-    supports_sane_multi_rowcount: bool = True
     supports_statement_cache: bool = True
-    supports_server_side_cursors: bool = False
-    supports_native_decimal: bool = True
-    default_paramstyle: str = "qmark"
-    execution_ctx_cls = MySQLExecutionContext
-    statement_compiler = PyroMySQLCompiler
 
     is_async: bool = True
     has_terminate: bool = True
-
-    # Enable bind parameter type casting to ensure MySQL treats DECIMAL parameters
-    # correctly and doesn't convert results to DOUBLE
-    bind_typing = BindTyping.RENDER_CASTS
-
-    # Map Numeric type to our custom PyroMySQLNumeric with render_bind_cast support
-    colspecs = util.update_copy(
-        MySQLDialect.colspecs,
-        {
-            sqltypes.Numeric: PyroMySQLNumeric,
-        },
-    )
 
     @override
     @classmethod
@@ -216,149 +186,9 @@ class MySQLDialect_async(MySQLDialect):
         )  # pyright: ignore [reportReturnType]
 
     @override
-    def create_connect_args(self, url: URL) -> ConnectArgsType:
-        """Convert SQLAlchemy URL to connection arguments for pyro-mysql."""
-        from pyro_mysql import Opts
-
-        opts = Opts()
-
-        if url.host:
-            opts = opts.host(url.host)
-        if url.port:
-            opts = opts.port(url.port)
-        if url.username:
-            opts = opts.user(url.username)
-        if url.password:
-            opts = opts.password(url.password)
-        if url.database:
-            opts = opts.db(url.database)
-
-        # Handle query parameters
-        query = dict(url.query)
-        if "capabilities" in query:
-            caps = query.pop("capabilities")
-            if isinstance(caps, str):
-                opts = opts.capabilities(int(caps))
-        else:
-            # Default capabilities for compatibility with other mysql dialects
-            # 2 = CLIENT_FOUND_ROWS: return matched rows instead of changed rows
-            opts = opts.capabilities(2)
-
-        return ((opts,), {})
-
-    @override
     def do_terminate(self, dbapi_connection: DBAPIConnection) -> None:
         """Terminate a connection."""
         dbapi_connection.terminate()
-
-    @override
-    def do_ping(self, dbapi_connection: DBAPIConnection) -> bool:
-        """Check if connection is alive."""
-        dbapi_connection.ping()
-        return True
-
-    @override
-    def get_isolation_level_values(
-        self, dbapi_conn: DBAPIConnection
-    ) -> tuple[IsolationLevel, ...]:
-        return (*super().get_isolation_level_values(dbapi_conn), "AUTOCOMMIT")
-
-    @override
-    def set_isolation_level(
-        self, dbapi_connection: DBAPIConnection, level: IsolationLevel
-    ) -> None:
-        if level == "AUTOCOMMIT":
-            dbapi_connection.query_drop("SET autocommit=1")
-        else:
-            dbapi_connection.query_drop("SET autocommit=0")
-            super().set_isolation_level(dbapi_connection, level)
-
-    @override
-    def do_savepoint(self, connection: Any, name: str) -> None:
-        connection.execute(
-            expression.SavepointClause(name),
-            execution_options={"pyro_mysql_text_protocol": True},
-        )
-
-    @override
-    def do_rollback_to_savepoint(self, connection: Any, name: str) -> None:
-        connection.execute(
-            expression.RollbackToSavepointClause(name),
-            execution_options={"pyro_mysql_text_protocol": True},
-        )
-
-    @override
-    def do_release_savepoint(self, connection: Any, name: str) -> None:
-        connection.execute(
-            expression.ReleaseSavepointClause(name),
-            execution_options={"pyro_mysql_text_protocol": True},
-        )
-
-    @override
-    def do_execute(
-        self,
-        cursor: Any,
-        statement: str,
-        parameters: Any,
-        context: Any = None,
-    ) -> None:
-        if context is not None and context.execution_options.get(
-            "pyro_mysql_text_protocol"
-        ):
-            context.root_connection.connection.dbapi_connection.query_drop(statement)
-        else:
-            cursor.execute(statement, parameters)
-
-    # MariaDB does not support parameter in 'XA BEGIN ?'
-    @override
-    def do_commit_twophase(
-        self,
-        connection: Any,
-        xid: Any,
-        is_prepared: bool = True,
-        recover: bool = False,
-    ) -> None:
-        if not is_prepared:
-            self.do_prepare_twophase(connection, xid)
-        _execute_xa(connection, "COMMIT", xid)
-
-    @override
-    def do_rollback_twophase(
-        self,
-        connection: Any,
-        xid: Any,
-        is_prepared: bool = True,
-        recover: bool = False,
-    ) -> None:
-        if not is_prepared:
-            _execute_xa(connection, "END", xid)
-        _execute_xa(connection, "ROLLBACK", xid)
-
-    @override
-    def do_begin_twophase(self, connection: Any, xid: Any) -> None:
-        _execute_xa(connection, "BEGIN", xid)
-
-    @override
-    def do_prepare_twophase(self, connection: Any, xid: Any) -> None:
-        _execute_xa(connection, "END", xid)
-        _execute_xa(connection, "PREPARE", xid)
-
-    @override
-    def _detect_charset(self, connection: Any) -> str:
-        return "utf8mb4"
-
-    @override
-    def _extract_error_code(self, exception: Exception) -> int | None:
-        """Extract MySQL error code from exception."""
-        import re
-
-        error_str = str(exception)
-        # Match pattern: ERROR SQLSTATE (error_code): message
-        # Example: ERROR 42S02 (1146): Table 'test.t' doesn't exist
-        match = re.search(r"ERROR\s+(\d+)\s+\([^)]+\):", error_str)
-        if match:
-            return int(match.group(1))
-        return None
 
     @override
     def is_disconnect(
@@ -383,11 +213,6 @@ class MySQLDialect_async(MySQLDialect):
 
         return False
 
-    @override
-    @classmethod
-    def load_provisioning(cls):
-        import sqlalchemy.dialects.mysql.provision
-
     @classmethod
     def get_dialect_pool_class(cls, url: URL) -> Any:
         """Return the async-compatible pool class."""
@@ -405,28 +230,6 @@ class MariaDBDialect_async(MariaDBDialect, MySQLDialect_async):
 
     # Required by SQLAlchemy test suite
     supports_statement_cache: bool = True
-    supports_native_uuid: bool = True  # MariaDB supports native 128-bit UUID data type
-
-    is_async: bool = True
-    has_terminate: bool = True
-
-    # Override colspecs to ensure our PyroMySQLNumeric is used (MariaDBDialect has its own colspecs)
-    colspecs = util.update_copy(
-        MariaDBDialect.colspecs,
-        {
-            sqltypes.Numeric: PyroMySQLNumeric,
-        },
-    )
-
-    @override
-    def is_disconnect(
-        self,
-        e: Exception,
-        connection: PoolProxiedConnection | DBAPIConnection | None,
-        cursor: DBAPICursor | None,
-    ) -> bool:
-        """Check if an exception indicates a disconnect."""
-        return MySQLDialect_async.is_disconnect(self, e, connection, cursor)
 
 
 dialect = MySQLDialect_async

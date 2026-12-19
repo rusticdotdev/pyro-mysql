@@ -5,7 +5,6 @@ Provides both synchronous and asynchronous dialect implementations for
 integrating pyro-mysql with SQLAlchemy.
 """
 
-from types import ModuleType
 from typing import Any, cast
 
 from typing_extensions import override
@@ -26,6 +25,7 @@ from sqlalchemy.engine.interfaces import (
     ConnectArgsType,
     DBAPIConnection,
     DBAPICursor,
+    DBAPIModule,
     ExecutionContext,
     IsolationLevel,
 )
@@ -191,7 +191,7 @@ class MySQLDialect_sync(MySQLDialect):
 
     @override
     @classmethod
-    def import_dbapi(cls) -> ModuleType:
+    def import_dbapi(cls) -> DBAPIModule:
         """Import and return the DBAPI module."""
         from pyro_mysql import dbapi
 
@@ -361,21 +361,3 @@ class MySQLDialect_sync(MySQLDialect):
 class MariaDBDialect_sync(MariaDBDialect, MySQLDialect_sync):
     # although parent classes already have this attribute, sqlalchemy test requires this
     supports_statement_cache: bool = True
-    supports_native_uuid: bool = True  # mariadb supports native 128-bit UUID data type
-
-    # Override colspecs to ensure our PyroMySQLNumeric is used (MariaDBDialect has its own colspecs)
-    colspecs = util.update_copy(
-        MariaDBDialect.colspecs,
-        {
-            sqltypes.Numeric: PyroMySQLNumeric,
-        },
-    )
-
-    @override
-    def is_disconnect(
-        self,
-        e: Exception,
-        connection: PoolProxiedConnection | DBAPIConnection | None,
-        cursor: DBAPICursor | None,
-    ) -> bool:
-        return MySQLDialect_sync.is_disconnect(self, e, connection, cursor)
