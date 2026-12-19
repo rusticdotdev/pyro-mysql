@@ -13,7 +13,16 @@ pkgs.mkShell {
       ps: with ps; [
         # Runtime dependencies
         greenlet
-        sqlalchemy
+        (sqlalchemy.overridePythonAttrs {
+          version = "2.1.10";
+          src = pkgs.fetchFromGitHub {
+            owner = "sqlalchemy";
+            repo = "sqlalchemy";
+            tag = "rel_2_1_10";
+            hash = "sha256-28MGAUsqG+lZmTTocQC9379NIHkBgztrHav82Uyz+7Y=";
+          };
+          doCheck = false;
+        })
         typing-extensions
 
         # Development dependencies
