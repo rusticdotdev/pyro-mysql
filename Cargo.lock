@@ -2464,9 +2464,9 @@ dependencies = [
 
 [[package]]
 name = "zero-mysql"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26f7a155818fd0be2255a10f3d34a2777fb81366f6626adfce600b91cb1bab14"
+checksum = "61750beb09555a916e98af20fc113a0af8dcc5a2729642459ca1c2b10e9df49e"
 dependencies = [
  "auto_impl",
  "aws-lc-rs",
