@@ -92,6 +92,7 @@ jobs:
             examples
             lib
             test
+      - run: sed -i 's/^requirement_cls = .*/requirement_cls = pyro_mysql.testing.requirements:PyroMySQLRequirements/' setup.cfg
       - uses: actions/upload-artifact@v7
         with:
           name: sqlalchemy
@@ -187,7 +188,6 @@ jobs:
         run: >-
           ../.venv/bin/python -m pytest -q -p no:asyncio
           -m "backend and not memory_intensive"
-          --requirements pyro_mysql.testing.requirements:PyroMySQLRequirements
           --dburi "${{ matrix.dialect }}+pyro_mysql://test:1234@127.0.0.1:3306/test"
       - name: SQLAlchemy / async engine
         if: ${{ !cancelled() && steps.sqlalchemy-sync.outcome != 'skipped' }}
@@ -195,5 +195,4 @@ jobs:
         run: >-
           ../.venv/bin/python -m pytest -q -p no:asyncio
           -m "backend and not memory_intensive"
-          --requirements pyro_mysql.testing.requirements:PyroMySQLRequirements
           --dburi "${{ matrix.dialect }}+pyro_mysql_async://test:1234@127.0.0.1:3306/test"
