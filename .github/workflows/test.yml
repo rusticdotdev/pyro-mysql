@@ -80,64 +80,6 @@ jobs:
         env:
           DATABASE_URL: mysql://test:1234@127.0.0.1/test
 
-  test-db-backends:
-    name: Pytest / ${{ matrix.db-image }}
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - db-image: mariadb:10.11
-            health-cmd: "healthcheck.sh --connect --innodb_initialized"
-          - db-image: mariadb:11.4
-            health-cmd: "healthcheck.sh --connect --innodb_initialized"
-          - db-image: mariadb:12.3-rc
-            health-cmd: "healthcheck.sh --connect --innodb_initialized"
-          - db-image: percona/percona-server:8.0
-            health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: percona/percona-server:8.4
-            health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: mysql:8.0
-            health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: mysql:8.4
-            health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-    services:
-      mysql:
-        image: ${{ matrix.db-image }}
-        env:
-          MYSQL_USER: test
-          MYSQL_PASSWORD: "1234"
-          MYSQL_DATABASE: test
-          MYSQL_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MARIADB_USER: test
-          MARIADB_PASSWORD: "1234"
-          MARIADB_DATABASE: test
-          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "${{ matrix.health-cmd }}"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-      - uses: actions/download-artifact@v8
-        with:
-          name: wheel
-          path: wheel
-      - uses: astral-sh/setup-uv@v10.3.0
-      - run: uv sync --no-install-project --python "3.11"
-      - run: uv pip install wheel/*.whl
-      - run: rm -rf pyro_mysql
-      - run: uv run --no-sync pytest
-        env:
-          DATABASE_URL: mysql://test:1234@127.0.0.1/test
-
   sqlalchemy-suite:
     name: SQLAlchemy test suite
     runs-on: ubuntu-latest
@@ -160,8 +102,8 @@ jobs:
             setup.cfg
             pyproject.toml
 
-  test-sqlalchemy:
-    name: SQLAlchemy / ${{ matrix.db-image }}
+  test-db-backends:
+    name: Pytest / ${{ matrix.db-image }}
     needs: [build, sqlalchemy-suite]
     runs-on: ubuntu-latest
     strategy:
@@ -207,20 +149,26 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
       - uses: actions/download-artifact@v8
         with:
           name: wheel
           path: wheel
+      - uses: astral-sh/setup-uv@v10.3.0
+      - run: uv sync --no-install-project --python "3.11"
+      - run: uv pip install wheel/*.whl
+      - run: rm -rf pyro_mysql
+      - run: uv run --no-sync pytest
+        env:
+          DATABASE_URL: mysql://test:1234@127.0.0.1/test
       - uses: actions/download-artifact@v8
         with:
           name: sqlalchemy
           path: sqlalchemy
-      - uses: astral-sh/setup-uv@v10.3.0
-        with:
-          enable-cache: false
-      - run: uv venv --python "3.13"
-      - run: uv pip install wheel/*.whl greenlet pytest
-      - name: Prepare databases
+      - name: Prepare databases for SQLAlchemy
         run: |
           .venv/bin/python - <<'EOF'
           from pyro_mysql.sync import Conn
@@ -233,18 +181,19 @@ jobs:
           ):
               conn.query_drop(sql)
           EOF
-      - name: Sync engine
+      - name: SQLAlchemy / sync engine
+        id: sqlalchemy-sync
         working-directory: sqlalchemy
         run: >-
-          ../.venv/bin/python -m pytest -q
+          ../.venv/bin/python -m pytest -q -p no:asyncio
           -m "backend and not memory_intensive"
           --requirements pyro_mysql.testing.requirements:PyroMySQLRequirements
           --dburi "${{ matrix.dialect }}+pyro_mysql://test:1234@127.0.0.1:3306/test"
-      - name: Async engine
-        if: ${{ !cancelled() }}
+      - name: SQLAlchemy / async engine
+        if: ${{ !cancelled() && steps.sqlalchemy-sync.outcome != 'skipped' }}
         working-directory: sqlalchemy
         run: >-
-          ../.venv/bin/python -m pytest -q
+          ../.venv/bin/python -m pytest -q -p no:asyncio
           -m "backend and not memory_intensive"
           --requirements pyro_mysql.testing.requirements:PyroMySQLRequirements
           --dburi "${{ matrix.dialect }}+pyro_mysql_async://test:1234@127.0.0.1:3306/test"
