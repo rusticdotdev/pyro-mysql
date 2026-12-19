@@ -140,16 +140,11 @@ class PyroMySQLCompiler(MySQLCompiler):
         columns = list(element.columns)
 
         for tuple_elem in tuples:
-            # Process the tuple to get the parameter placeholders
-            processed_tuple = self.process(tuple_elem, **kw)
-            # Remove the parentheses from the tuple
-            values_part = processed_tuple.strip("()")
-
-            # Split the values and pair with column names
-            values = values_part.split(", ")
             select_list: list[str] = []
-            for value, column in zip(values, columns):
-                select_list.append(f"{value} AS {self.preparer.format_column(column)}")
+            for value, column in zip(tuple_elem.clauses, columns):
+                select_list.append(
+                    f"{self.process(value, **kw)} AS {self.preparer.format_column(column)}"
+                )
 
             select_parts.append(f"SELECT {', '.join(select_list)}")
 
