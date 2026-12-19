@@ -63,7 +63,7 @@ impl From<crate::error::Error> for DbApiError {
                     err_payload.error_code,
                     e.to_string(),
                 ),
-                zero_mysql::error::Error::ProtocolBug(_) => IntegrityError::new_err(e.to_string()),
+                zero_mysql::error::Error::ProtocolBug(_) => InterfaceError::new_err(e.to_string()),
                 _ => Error::new_err(e.to_string()),
             },
         })
