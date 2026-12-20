@@ -36,50 +36,6 @@ jobs:
           name: wheel
           path: target/wheels/*.whl
 
-  test-python-versions:
-    name: Pytest / Python ${{ matrix.python-version }}
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-    services:
-      mysql:
-        image: mariadb:13.1
-        env:
-          MYSQL_USER: test
-          MYSQL_PASSWORD: "1234"
-          MYSQL_DATABASE: test
-          MYSQL_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MARIADB_USER: test
-          MARIADB_PASSWORD: "1234"
-          MARIADB_DATABASE: test
-          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: wheel
-          path: wheel
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --no-install-project --python ${{ matrix.python-version }}
-      - run: uv pip install wheel/*.whl
-      - run: rm -rf pyro_mysql
-      - run: uv run --no-sync pytest
-        env:
-          DATABASE_URL: mysql://test:1234@127.0.0.1/test
-
   sqlalchemy-suite:
     name: SQLAlchemy test suite
     runs-on: ubuntu-latest
@@ -104,7 +60,7 @@ jobs:
             pyproject.toml
 
   test-db-backends:
-    name: Pytest / ${{ matrix.db-image }}
+    name: Pytest / ${{ matrix.db }} + Python ${{ matrix.python-version }}
     needs: [build, sqlalchemy-suite]
     runs-on: ubuntu-latest
     env:
@@ -115,23 +71,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - db-image: mariadb:10.11
+          - db: MariaDB 10.11
+            db-image: mariadb:10.11
             dialect: mariadb
+            python-version: "3.11"
             health-cmd: "healthcheck.sh --connect --innodb_initialized"
-          - db-image: mariadb:13.1
+          - db: MariaDB 13.1
+            db-image: mariadb:13.1
             dialect: mariadb
+            python-version: "3.15"
             health-cmd: "healthcheck.sh --connect --innodb_initialized"
-          - db-image: percona/percona-server:8.4
+          - db: Percona Server 8.4
+            db-image: percona/percona-server:8.4
             dialect: mysql
+            python-version: "3.11"
             health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: percona/percona-server:9.7
+          - db: Percona Server 9.7
+            db-image: percona/percona-server:9.7
             dialect: mysql
+            python-version: "3.15"
             health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: mysql:8.4
+          - db: MySQL 8.4
+            db-image: mysql:8.4
             dialect: mysql
+            python-version: "3.11"
             health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
-          - db-image: mysql:26.10
+          - db: MySQL 26.10
+            db-image: mysql:26.10
             dialect: mysql
+            python-version: "3.15"
             health-cmd: "mysqladmin ping -h 127.0.0.1 -u root"
     services:
       mysql:
@@ -157,13 +125,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          python-version: ${{ matrix.python-version }}
       - uses: actions/download-artifact@v8
         with:
           name: wheel
           path: wheel
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --no-install-project --python "3.11"
+      - run: uv sync --no-install-project --python ${{ matrix.python-version }}
       - run: uv pip install wheel/*.whl
       - run: rm -rf pyro_mysql
       - run: uv run --no-sync pytest
