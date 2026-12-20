@@ -60,7 +60,7 @@ jobs:
             pyproject.toml
 
   test-db-backends:
-    name: Pytest / ${{ matrix.db }} + Python ${{ matrix.python-version }}
+    name: ${{ matrix.db }} + Python ${{ matrix.python-version }}
     needs: [build, sqlalchemy-suite]
     runs-on: ubuntu-latest
     env:
