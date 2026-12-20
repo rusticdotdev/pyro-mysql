@@ -1,6 +1,6 @@
 [package]
 name = "pyro-mysql"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "BlueOak-1.0.0"
 publish = false
